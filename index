@@ -1,0 +1,188 @@
+ 
+<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Würfel entdecken</title>
+<style>
+*{box-sizing:border-box}
+body{font:22px system-ui;margin:0;background:white;color:#17334b}
+header,main{padding:20px;max-width:1050px;margin:auto}
+button{font:inherit;background:#eaf3fa;border:2px solid #7295b1;border-radius:14px;padding:16px;min-height:64px;color:inherit;touch-action:manipulation}
+button:active{background:#b9d9ef}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.row{display:flex;gap:15px;flex-wrap:wrap;align-items:center;justify-content:center}
+svg{max-width:100%;height:auto}
+h1{font-size:30px}
+#msg{min-height:40px;text-align:center;font-weight:bold}
+#stage{text-align:center}
+button svg{display:block;margin:auto}
+.good{color:#16733b}
+.bad{color:#a65b00}
+</style>
+<header>
+<button onclick="home()">⌂ Übersicht</button>
+<button onclick="speak()">🔊 Anhören</button>
+</header>
+<main>
+<h1 id="title"></h1>
+<p id="task"></p>
+<div id="stage"></div>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script>
+const $=x=>document.getElementById(x);
+let mode=0,n=0,task='',answer,netIndex=0,fold=0,parts=[],heights=[],target=[];
+const names=['Würfel oder Kugel?','Würfel oder Quader?','Würfelnetz falten','Welches Netz passt?','Würfel aus Stäben bauen','Würfelgebäude bauen'];
+function say(t){
+if(window.speechSynthesis){
+speechSynthesis.cancel();
+let u=new SpeechSynthesisUtterance(t);
+u.lang='de-DE';
+speechSynthesis.speak(u)
+}}
+function speak(){say(task)}
+function msg(t,ok=true){
+$('msg').textContent=t;
+$('msg').className=ok?'good':'bad';
+say(t)
+}
+function setup(t,s){
+$('title').textContent=t;
+task=s;
+$('task').textContent=s;
+$('msg').textContent=''
+}
+function home(){
+mode=0;
+setup('Würfel entdecken – bauen – verstehen','Wähle eine Aufgabe.');
+$('stage').innerHTML='<div class="grid">'+names.map((x,i)=>`<button onclick="start(${i+1})">${i+1}. ${x}</button>`).join('')+'</div>'
+}
+function start(m){
+mode=m;n=0;netIndex=0;fold=0;parts=[];
+heights=Array(9).fill(0);
+target=[1,2,0,0,1,0,0,0,0];
+render()
+}
+function svg(s,w=260,h=200){
+return `<svg viewBox="0 0 ${w} ${h}" width="${w}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`
+}
+function cube(x,y,w,h,d,c='#75b6e5'){
+return `<g stroke="#28577b" stroke-width="1.5" stroke-linejoin="round"><path d="M${x} ${y} l${d} ${-d} h${w} l${-d} ${d}Z" fill="#c2e2f7"/><path d="M${x+w} ${y} l${d} ${-d} v${h} l${-d} ${d}Z" fill="#4487b8"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/></g>`
+}
+function shape(k,i){
+let s=70+(i%3)*10;
+return svg(k==='Kugel'?`<defs><radialGradient id="g${i}" cx="30%" cy="25%"><stop stop-color="#d9efff"/><stop offset="1" stop-color="#4487b8"/></radialGradient></defs><circle cx="125" cy="100" r="${s/2+10}" fill="url(#g${i})"/>`:cube(65,65,k==='Quader'?s+65:s,s,s*.4),260,180)
+}
+function quiz(){
+let other=mode===1?'Kugel':'Quader';
+answer=n%2?other:'Würfel';
+let kinds=['Würfel',other,'Würfel',other];
+for(let i=3;i>0;i--){
+let j=Math.floor(Math.random()*(i+1));
+[kinds[i],kinds[j]]=[kinds[j],kinds[i]]
+}
+setup(names[mode-1],'Tippe auf '+(answer==='Würfel'?'einen Würfel':answer==='Kugel'?'eine Kugel':'einen Quader, der kein Würfel ist')+'.');
+$('stage').innerHTML='<div class="grid">'+kinds.map((k,i)=>`<button aria-label="Körper ${i+1}" onclick="check('${k}')">${shape(k,i)}</button>`).join('')+'</div><button onclick="n++;quiz()">Nächste Aufgabe →</button>'
+}
+function check(k){
+msg(k===answer?'Richtig!':'Versuche es noch einmal.',k===answer)
+}
+const nets=[
+[[0,0],[-1,0],[1,0],[2,0],[0,-1],[0,1]],
+[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]],
+[[0,0],[1,0],[2,0],[3,0],[1,-1],[2,1]],
+[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0]]
+];
+const valid=[true,false,true,false];
+const add=(a,b)=>a.map((x,i)=>x+b[i]);
+const mul=(a,s)=>a.map(x=>x*s);
+function netDraw(idx,t){
+let cells=nets[idx],nodes=[{p:[0,0,0],u:[1,0,0],v:[0,1,0],i:0}],seen=new Set([0]),a=t*Math.PI/2;
+for(let k=0;k<nodes.length;k++){
+let o=nodes[k],c=cells[o.i];
+cells.forEach((q,i)=>{
+let dx=q[0]-c[0],dy=q[1]-c[1];
+if(seen.has(i)||Math.abs(dx)+Math.abs(dy)!==1)return;
+let u=o.u,v=o.v;
+let z=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+let U=dx?add(mul(u,Math.cos(a)),mul(z,-dx*Math.sin(a))):u;
+let V=dy?add(mul(v,Math.cos(a)),mul(z,-dy*Math.sin(a))):v;
+let p=add(o.p,add(mul(add(u,U),dx/2),mul(add(v,V),dy/2)));
+nodes.push({p,u:U,v:V,i});seen.add(i)
+})
+}
+let proj=p=>[100+45*(p[0]+t*.48*p[2]),145+45*(p[1]+t*.34*p[2])];
+return svg(nodes.sort((a,b)=>b.p[2]-a.p[2]).map(o=>{
+let pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>proj(add(o.p,add(mul(o.u,x/2),mul(o.v,y/2)))));
+return `<polygon points="${pts.map(p=>p.join(',')).join(' ')}" fill="#75b6e5" fill-opacity=".88" stroke="#28577b" stroke-width="2"/>`
+}).join(''),420,290)
+}
+let anim=0;
+function animate(){
+cancelAnimationFrame(anim);
+let idx=netIndex,m=mode,start=performance.now();
+function tick(now){
+if(mode!==m||idx!==netIndex)return;
+fold=Math.min(1,(now-start)/1600);
+$('net').innerHTML=netDraw(idx,fold);
+if(fold<1)anim=requestAnimationFrame(tick);
+else if(mode===3)msg('Das Netz ist gefaltet.')
+}
+anim=requestAnimationFrame(tick)
+}
+function netPage(){
+setup(names[mode-1],mode===3?'Tippe auf Falten und beobachte.':'Kann daraus ein Würfel werden? Probiere es aus.');
+$('stage').innerHTML=`<div id="net">${netDraw(netIndex,fold)}</div><div class="row"><button onclick="animate()">Falten</button><button onclick="fold=0;cancelAnimationFrame(anim);netPage()">Aufklappen</button>${mode===4?'<button onclick="netCheck(true)">Würfel ✓</button><button onclick="netCheck(false)">Kein Würfel ✗</button>':''}<button onclick="nextNet()">Nächstes Netz →</button></div>`
+}
+function netCheck(v){
+msg(v===valid[netIndex]?'Richtig!':'Schau noch einmal genau hin.',v===valid[netIndex])
+}
+function nextNet(){
+cancelAnimationFrame(anim);
+netIndex=mode===3?(netIndex===0?2:0):(netIndex+1)%4;
+fold=0;netPage()
+}
+const pts=[[80,90],[200,90],[200,210],[80,210],[140,40],[260,40],[260,160],[140,160]];
+const edges=[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+function build(){
+setup(names[4],'Tippe auf die gestrichelten Kanten und danach auf die Ecken.');
+let s=edges.map(([a,b],i)=>`<g onclick="put(${i})"><line x1="${pts[a][0]}" y1="${pts[a][1]}" x2="${pts[b][0]}" y2="${pts[b][1]}" stroke="transparent" stroke-width="30"/><line pointer-events="none" x1="${pts[a][0]}" y1="${pts[a][1]}" x2="${pts[b][0]}" y2="${pts[b][1]}" stroke="${parts.includes(i)?'#2879b8':'#aabac5'}" stroke-width="${parts.includes(i)?9:3}" stroke-dasharray="${parts.includes(i)?'none':'7 6'}"/></g>`).join('')+pts.map(([x,y],i)=>`<g onclick="put(${12+i})"><circle cx="${x}" cy="${y}" r="20" fill="transparent"/><circle pointer-events="none" cx="${x}" cy="${y}" r="${parts.includes(12+i)?11:7}" fill="${parts.includes(12+i)?'#e9a52c':'white'}" stroke="#8c9ba6" stroke-width="2"/></g>`).join('');
+$('stage').innerHTML=svg(s,340,250).replace('width="340"','width="560"')+`<p>${parts.filter(x=>x<12).length} / 12 Kanten · ${parts.filter(x=>x>=12).length} / 8 Ecken</p><div class="row"><button onclick="autoPart()">Nächstes Teil einsetzen</button><button onclick="parts=[];build()">Neu bauen</button></div>`;
+if(parts.length===20)msg('Geschafft! Dein Würfel ist fertig!')
+}
+function put(i){
+if(!parts.includes(i))parts.push(i);
+build()
+}
+function autoPart(){
+let i=Array.from({length:20},(_,i)=>i).find(i=>!parts.includes(i));
+if(i!==undefined)put(i)
+}
+function building(h){
+let s='';
+for(let r=0;r<3;r++)
+for(let c=0;c<3;c++)
+for(let z=0;z<h[r*3+c];z++)
+s+=cube(65+c*39+(2-r)*18,155+r*18-z*39,39,39,18);
+return svg(s,300,240)
+}
+let free=false,remove=false;
+function blocks(){
+setup(names[5],free?'Baue dein eigenes Gebäude.':'Baue das Gebäude nach. Tippe auf die Felder.');
+$('stage').innerHTML=`<div class="row">${free?'':`<div>Vorlage${building(target)}</div>`}<div>Dein Gebäude${building(heights)}</div></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:330px;margin:auto">${heights.map((h,i)=>`<button aria-label="Feld ${i+1}, ${h} Würfel" onclick="stack(${i})">${h} ${remove?'−':'+'}</button>`).join('')}</div><div class="row" style="margin-top:15px"><button onclick="remove=!remove;blocks()">${remove?'Würfel wegnehmen':'Würfel hinzufügen'} (wechseln)</button><button onclick="heights.fill(0);blocks()">Neu</button><button onclick="free=!free;heights.fill(0);blocks()">${free?'Nachbauen':'Frei bauen'}</button><button onclick="target=Array.from({length:9},()=>Math.random()<.5?0:1+Math.floor(Math.random()*3));heights.fill(0);free=false;blocks()">Neue Vorlage</button></div>`;
+if(!free&&heights.every((v,i)=>v===target[i]))msg('Super! Beide Gebäude sind gleich!')
+}
+function stack(i){
+heights[i]=Math.max(0,Math.min(4,heights[i]+(remove?-1:1)));
+blocks()
+}
+function render(){
+if(mode<3)quiz();
+else if(mode<5)netPage();
+else if(mode===5)build();
+else{free=false;remove=false;blocks()}
+}
+home();
+</script>
+</html>
